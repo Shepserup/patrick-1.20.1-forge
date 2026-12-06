@@ -32,7 +32,7 @@ public class PatrickMod {
     static final int TICKS_PER_FRAME = 2;
     static final int DURATION_TICKS = 362;
     static final float PATRICK_SIZE = 1.6F;
-    static final float KID_SIZE = 2.0F;
+    static final float KID_SIZE = 1.9F;
     static final int RED_FLASH_TICKS = 8;
     static final int RED = 16733525;
     static final int WHITE = 16777215;
@@ -145,10 +145,11 @@ public class PatrickMod {
                     setTint(server, e.patrickTag(), WHITE);
                 }
 
-                // Поддерживаем посадку дисплея на кролика и игрока
+                // Патрик едет на кролике
                 run(server, "ride @e[type=minecraft:item_display,tag=" + e.patrickTag() + ",limit=1] mount " + e.rabbit);
+                // Мальчик телепортируется за игроком (т.к. /ride на игрока в 1.20.1 запрещён)
                 if (e.player != null) {
-                    run(server, "ride @e[type=minecraft:item_display,tag=" + e.kidTag() + ",limit=1] mount " + e.player);
+                    run(server, "execute as @e[type=minecraft:item_display,tag=" + e.kidTag() + "] at " + e.player + " run tp @s ~ ~ ~");
                 }
             }
         }
@@ -166,21 +167,20 @@ public class PatrickMod {
         Effect e = new Effect(nextId++, rabbit, player);
         String s = "patrick_s" + session;
 
-        // NoAI:1b полностью замораживает кролика на месте без багов с гравитацией
         run(server, "data merge entity " + rabbit + " {NoAI:1b,Silent:1b}");
         run(server, "effect give " + rabbit + " minecraft:invisibility 25 0 true");
         run(server, "tag " + rabbit + " add patrick_frozen");
         run(server, "tag " + rabbit + " add " + s);
 
+        // Опустили Патрика на -0.35F, чтобы компенсировать высоту посадки на кролика
         run(server, "execute at " + rabbit + " run summon minecraft:item_display ~ ~ ~ "
-                + display(new String[]{"patrick", s, e.patrickTag()}, PATRICK_CMD_BASE, PATRICK_SIZE, 0.45F, 0.35F));
+                + display(new String[]{"patrick", s, e.patrickTag()}, PATRICK_CMD_BASE, PATRICK_SIZE, 0.45F, -0.35F));
         run(server, "ride @e[type=minecraft:item_display,tag=" + e.patrickTag() + ",limit=1] mount " + rabbit);
 
         if (player != null) {
             run(server, "effect give " + player + " minecraft:invisibility 20 0 true");
             run(server, "execute at " + player + " run summon minecraft:item_display ~ ~ ~ "
-                    + display(new String[]{"patrick", s, e.kidTag()}, KID_CMD_BASE, KID_SIZE, 0.5F, -0.6F));
-            run(server, "ride @e[type=minecraft:item_display,tag=" + e.kidTag() + ",limit=1] mount " + player);
+                    + display(new String[]{"patrick", s, e.kidTag()}, KID_CMD_BASE, KID_SIZE, 0.5F, 0.0F));
             KID_PLAYERS.add(player);
         }
 
@@ -230,7 +230,6 @@ public class PatrickMod {
             t.append('"').append(tags[i]).append('"');
         }
 
-        // width:3.0f,height:3.0f запрещает модам вроде EntityCulling прятать модельку при повороте камеры
         return String.format(
                 Locale.ROOT,
                 "{Tags:[%s],billboard:\"vertical\",width:3.0f,height:3.0f,view_range:64.0f,shadow_radius:%.2ff,shadow_strength:0.9f,item:{id:\"minecraft:leather_horse_armor\",Count:1b,tag:{CustomModelData:%d,display:{color:%d}}},transformation:{translation:[0f,%.3ff,0f],left_rotation:[0f,1f,0f,0f],scale:[%.3ff,%.3ff,0.05f],right_rotation:[0f,0f,0f,1f]}}",
