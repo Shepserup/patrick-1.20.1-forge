@@ -123,7 +123,7 @@ public class PatrickMod {
 
     @SubscribeEvent
     public void onServerTick(TickEvent.ServerTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) {
+        if (event.phase != TickEvent.Phase.END || event.side.isClient() || event.getServer() == null) {
             return;
         }
         MinecraftServer server = event.getServer();
@@ -146,6 +146,8 @@ public class PatrickMod {
                     setTint(server, e.patrickTag(), WHITE);
                 }
 
+                // Не даём зайцу прыгать: обнуляем вертикальную скорость вверх, если он пытается подпрыгнуть
+                run(server, "execute as " + e.rabbit + " run data merge entity @s {OnGround:1b}");
                 run(server, "execute as @e[type=minecraft:item_display,tag=" + e.patrickTag() + "] at " + e.rabbit + " run tp @s ~ ~ ~");
                 if (e.player != null) {
                     run(server, "execute as @e[type=minecraft:item_display,tag=" + e.kidTag() + "] at " + e.player + " run tp @s ~ ~ ~");
@@ -156,7 +158,6 @@ public class PatrickMod {
         if (++ticks % 40 == 0) {
             String old = "tag=patrick_frozen,tag=!patrick_s" + session;
             run(server, "effect clear @e[type=minecraft:rabbit," + old + "] minecraft:invisibility");
-            run(server, "effect clear @e[type=minecraft:rabbit," + old + "] minecraft:jump_boost");
             run(server, "execute as @e[type=minecraft:rabbit," + old + "] run data merge entity @s {NoAI:0b,Invulnerable:0b,Silent:0b}");
             run(server, "execute as @e[type=minecraft:rabbit," + old + "] run attribute @s minecraft:generic.movement_speed modifier remove " + FREEZE_MODIFIER_UUID);
             run(server, "tag @e[type=minecraft:rabbit," + old + "] remove patrick_frozen");
@@ -168,9 +169,9 @@ public class PatrickMod {
         Effect e = new Effect(nextId++, rabbit, player);
         String s = "patrick_s" + session;
 
+        // Убрали jump_boost 128 (из-за него заяц проваливался сквозь пол в 1.20.1)
         run(server, "data merge entity " + rabbit + " {Silent:1b}");
         run(server, "attribute " + rabbit + " minecraft:generic.movement_speed modifier add " + FREEZE_MODIFIER_UUID + " freeze -1.0 multiply_total");
-        run(server, "effect give " + rabbit + " minecraft:jump_boost 25 128 true");
         run(server, "effect give " + rabbit + " minecraft:invisibility 25 0 true");
         run(server, "tag " + rabbit + " add patrick_frozen");
         run(server, "tag " + rabbit + " add " + s);
@@ -194,7 +195,6 @@ public class PatrickMod {
         run(server, "kill @e[type=minecraft:item_display,tag=" + e.patrickTag() + "]");
         run(server, "kill @e[type=minecraft:item_display,tag=" + e.kidTag() + "]");
         run(server, "effect clear " + e.rabbit + " minecraft:invisibility");
-        run(server, "effect clear " + e.rabbit + " minecraft:jump_boost");
         run(server, "data merge entity " + e.rabbit + " {Silent:0b}");
         unfreeze(server, e.rabbit);
         run(server, "tag " + e.rabbit + " remove patrick_frozen");
@@ -239,7 +239,7 @@ public class PatrickMod {
 
         return String.format(
                 Locale.ROOT,
-                "{Tags:[%s],billboard:\"vertical\",teleport_duration:1,shadow_radius:%.2ff,shadow_strength:0.9f,item:{id:\"minecraft:leather_horse_armor\",Count:1b,tag:{CustomModelData:%d,display:{color:%d}}},transformation:{translation:[0f,%.3ff,0f],left_rotation:[0f,1f,0f,0f],scale:[%.3ff,%.3ff,0.05f],right_rotation:[0f,0f,0f,1f]}}",
+                "{Tags:[%s],billboard:\"vertical\",view_range:64.0f,teleport_duration:1,shadow_radius:%.2ff,shadow_strength:0.9f,item:{id:\"minecraft:leather_horse_armor\",Count:1b,tag:{CustomModelData:%d,display:{color:%d}}},transformation:{translation:[0f,%.3ff,0f],left_rotation:[0f,1f,0f,0f],scale:[%.3ff,%.3ff,0.05f],right_rotation:[0f,0f,0f,1f]}}",
                 t, shadow, customModelData, WHITE, size / 2.0F, size, size
         );
     }
