@@ -1,0 +1,11 @@
+{
+  "patrick.meme": {
+    "sounds": [
+      {
+        "name": "patrick:patrick",
+        "stream": true
+      }
+    ],
+    "subtitle": "subtitles.patrick.meme"
+  }
+}

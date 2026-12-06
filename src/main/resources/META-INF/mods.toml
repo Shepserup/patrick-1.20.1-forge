@@ -1,0 +1,26 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="MIT"
+
+[[mods]]
+modId="patrick"
+version="1.0.0"
+displayName="Patrick Mod"
+logoFile="assets/patrick/icon.png"
+description='''
+Patrick meme mod ported to Minecraft Forge 1.20.1.
+'''
+
+[[dependencies.patrick]]
+    modId="forge"
+    mandatory=true
+    versionRange="[47.1.0,)"
+    ordering="NONE"
+    side="BOTH"
+
+[[dependencies.patrick]]
+    modId="minecraft"
+    mandatory=true
+    versionRange="[1.20.1,1.21)"
+    ordering="NONE"
+    side="BOTH"
