@@ -31,13 +31,12 @@ public class PatrickMod {
     static final int FRAMES = 181;
     static final int TICKS_PER_FRAME = 2;
     static final int DURATION_TICKS = 362;
-    static final float PATRICK_SIZE = 1.4F;
-    static final float KID_SIZE = 1.9F;
+    static final float PATRICK_SIZE = 1.6F;
+    static final float KID_SIZE = 2.0F;
     static final int RED_FLASH_TICKS = 8;
     static final int RED = 16733525;
     static final int WHITE = 16777215;
 
-    private static final String FREEZE_MODIFIER_UUID = "d3b07384-d9a0-4f5c-a3ad-9b0000000001";
     private static final int PATRICK_CMD_BASE = 1000;
     private static final int KID_CMD_BASE = 2000;
 
@@ -146,11 +145,10 @@ public class PatrickMod {
                     setTint(server, e.patrickTag(), WHITE);
                 }
 
-                // Не даём зайцу прыгать: обнуляем вертикальную скорость вверх, если он пытается подпрыгнуть
-                run(server, "execute as " + e.rabbit + " run data merge entity @s {OnGround:1b}");
-                run(server, "execute as @e[type=minecraft:item_display,tag=" + e.patrickTag() + "] at " + e.rabbit + " run tp @s ~ ~ ~");
+                // Поддерживаем посадку дисплея на кролика и игрока
+                run(server, "ride @e[type=minecraft:item_display,tag=" + e.patrickTag() + ",limit=1] mount " + e.rabbit);
                 if (e.player != null) {
-                    run(server, "execute as @e[type=minecraft:item_display,tag=" + e.kidTag() + "] at " + e.player + " run tp @s ~ ~ ~");
+                    run(server, "ride @e[type=minecraft:item_display,tag=" + e.kidTag() + ",limit=1] mount " + e.player);
                 }
             }
         }
@@ -158,8 +156,7 @@ public class PatrickMod {
         if (++ticks % 40 == 0) {
             String old = "tag=patrick_frozen,tag=!patrick_s" + session;
             run(server, "effect clear @e[type=minecraft:rabbit," + old + "] minecraft:invisibility");
-            run(server, "execute as @e[type=minecraft:rabbit," + old + "] run data merge entity @s {NoAI:0b,Invulnerable:0b,Silent:0b}");
-            run(server, "execute as @e[type=minecraft:rabbit," + old + "] run attribute @s minecraft:generic.movement_speed modifier remove " + FREEZE_MODIFIER_UUID);
+            run(server, "execute as @e[type=minecraft:rabbit," + old + "] run data merge entity @s {NoAI:0b,Silent:0b}");
             run(server, "tag @e[type=minecraft:rabbit," + old + "] remove patrick_frozen");
             run(server, "kill @e[type=minecraft:item_display,tag=patrick,tag=!patrick_s" + session + "]");
         }
@@ -169,20 +166,21 @@ public class PatrickMod {
         Effect e = new Effect(nextId++, rabbit, player);
         String s = "patrick_s" + session;
 
-        // Убрали jump_boost 128 (из-за него заяц проваливался сквозь пол в 1.20.1)
-        run(server, "data merge entity " + rabbit + " {Silent:1b}");
-        run(server, "attribute " + rabbit + " minecraft:generic.movement_speed modifier add " + FREEZE_MODIFIER_UUID + " freeze -1.0 multiply_total");
+        // NoAI:1b полностью замораживает кролика на месте без багов с гравитацией
+        run(server, "data merge entity " + rabbit + " {NoAI:1b,Silent:1b}");
         run(server, "effect give " + rabbit + " minecraft:invisibility 25 0 true");
         run(server, "tag " + rabbit + " add patrick_frozen");
         run(server, "tag " + rabbit + " add " + s);
 
         run(server, "execute at " + rabbit + " run summon minecraft:item_display ~ ~ ~ "
-                + display(new String[]{"patrick", s, e.patrickTag()}, PATRICK_CMD_BASE, PATRICK_SIZE, 0.45F));
+                + display(new String[]{"patrick", s, e.patrickTag()}, PATRICK_CMD_BASE, PATRICK_SIZE, 0.45F, 0.35F));
+        run(server, "ride @e[type=minecraft:item_display,tag=" + e.patrickTag() + ",limit=1] mount " + rabbit);
 
         if (player != null) {
             run(server, "effect give " + player + " minecraft:invisibility 20 0 true");
             run(server, "execute at " + player + " run summon minecraft:item_display ~ ~ ~ "
-                    + display(new String[]{"patrick", s, e.kidTag()}, KID_CMD_BASE, KID_SIZE, 0.5F));
+                    + display(new String[]{"patrick", s, e.kidTag()}, KID_CMD_BASE, KID_SIZE, 0.5F, -0.6F));
+            run(server, "ride @e[type=minecraft:item_display,tag=" + e.kidTag() + ",limit=1] mount " + player);
             KID_PLAYERS.add(player);
         }
 
@@ -195,8 +193,7 @@ public class PatrickMod {
         run(server, "kill @e[type=minecraft:item_display,tag=" + e.patrickTag() + "]");
         run(server, "kill @e[type=minecraft:item_display,tag=" + e.kidTag() + "]");
         run(server, "effect clear " + e.rabbit + " minecraft:invisibility");
-        run(server, "data merge entity " + e.rabbit + " {Silent:0b}");
-        unfreeze(server, e.rabbit);
+        run(server, "data merge entity " + e.rabbit + " {NoAI:0b,Silent:0b}");
         run(server, "tag " + e.rabbit + " remove patrick_frozen");
         run(server, "tag " + e.rabbit + " remove patrick_s" + session);
         FROZEN_RABBITS.remove(e.rabbit);
@@ -205,10 +202,6 @@ public class PatrickMod {
             run(server, "effect clear " + e.player + " minecraft:invisibility");
             KID_PLAYERS.remove(e.player);
         }
-    }
-
-    private static void unfreeze(MinecraftServer server, String rabbit) {
-        run(server, "attribute " + rabbit + " minecraft:generic.movement_speed modifier remove " + FREEZE_MODIFIER_UUID);
     }
 
     private static Effect find(String rabbit) {
@@ -228,7 +221,7 @@ public class PatrickMod {
         run(server, "data modify entity @e[type=minecraft:item_display,tag=" + tag + ",limit=1] item.tag.CustomModelData set value " + customModelData);
     }
 
-    private static String display(String[] tags, int customModelData, float size, float shadow) {
+    private static String display(String[] tags, int customModelData, float size, float shadow, float yOffset) {
         StringBuilder t = new StringBuilder();
         for (int i = 0; i < tags.length; ++i) {
             if (i > 0) {
@@ -237,10 +230,11 @@ public class PatrickMod {
             t.append('"').append(tags[i]).append('"');
         }
 
+        // width:3.0f,height:3.0f запрещает модам вроде EntityCulling прятать модельку при повороте камеры
         return String.format(
                 Locale.ROOT,
-                "{Tags:[%s],billboard:\"vertical\",view_range:64.0f,teleport_duration:1,shadow_radius:%.2ff,shadow_strength:0.9f,item:{id:\"minecraft:leather_horse_armor\",Count:1b,tag:{CustomModelData:%d,display:{color:%d}}},transformation:{translation:[0f,%.3ff,0f],left_rotation:[0f,1f,0f,0f],scale:[%.3ff,%.3ff,0.05f],right_rotation:[0f,0f,0f,1f]}}",
-                t, shadow, customModelData, WHITE, size / 2.0F, size, size
+                "{Tags:[%s],billboard:\"vertical\",width:3.0f,height:3.0f,view_range:64.0f,shadow_radius:%.2ff,shadow_strength:0.9f,item:{id:\"minecraft:leather_horse_armor\",Count:1b,tag:{CustomModelData:%d,display:{color:%d}}},transformation:{translation:[0f,%.3ff,0f],left_rotation:[0f,1f,0f,0f],scale:[%.3ff,%.3ff,0.05f],right_rotation:[0f,0f,0f,1f]}}",
+                t, shadow, customModelData, WHITE, (size / 2.0F) + yOffset, size, size
         );
     }
 
