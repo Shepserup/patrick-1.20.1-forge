@@ -6,11 +6,15 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.animal.Rabbit;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.living.LivingDamageEvent;
@@ -18,6 +22,7 @@ import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.event.server.ServerStartedEvent;
 import net.minecraftforge.event.server.ServerStoppingEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import org.slf4j.Logger;
@@ -51,6 +56,18 @@ public class PatrickMod {
         MinecraftForge.EVENT_BUS.register(this);
     }
 
+    private static boolean isAnyRabbit(Entity entity) {
+        if (entity.getType() == EntityType.RABBIT || entity instanceof Rabbit) {
+            return true;
+        }
+        ResourceLocation key = EntityType.getKey(entity.getType());
+        if (key != null) {
+            String path = key.getPath().toLowerCase(Locale.ROOT);
+            return path.contains("rabbit") || path.contains("hare") || path.contains("bunny");
+        }
+        return false;
+    }
+
     @SubscribeEvent
     public void onServerStarted(ServerStartedEvent event) {
         session = ThreadLocalRandom.current().nextInt(1, Integer.MAX_VALUE);
@@ -68,12 +85,12 @@ public class PatrickMod {
         ACTIVE.clear();
     }
 
-    @SubscribeEvent
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
     public void onEntityInteract(PlayerInteractEvent.EntityInteract event) {
-        if (event.getTarget().getType() == EntityType.RABBIT && !event.getEntity().isSpectator()) {
-            if (event.getItemStack().isEmpty()) {
-                return;
-            }
+        if (event.getHand() != InteractionHand.MAIN_HAND) {
+            return;
+        }
+        if (isAnyRabbit(event.getTarget()) && !event.getEntity().isSpectator()) {
             if (event.getLevel().isClientSide()) {
                 event.setCancellationResult(InteractionResult.SUCCESS);
                 event.setCanceled(true);
@@ -89,7 +106,7 @@ public class PatrickMod {
                     start(server, rabbit, KID_PLAYERS.contains(who) ? null : who);
                 }
 
-                event.setCancellationResult(InteractionResult.SUCCESS);
+                event.setCancellationResult(InteractionResult.CONSUME);
                 event.setCanceled(true);
             }
         }
@@ -145,9 +162,7 @@ public class PatrickMod {
                     setTint(server, e.patrickTag(), WHITE);
                 }
 
-                // Патрик едет на кролике
                 run(server, "ride @e[type=minecraft:item_display,tag=" + e.patrickTag() + ",limit=1] mount " + e.rabbit);
-                // Мальчик телепортируется за игроком (т.к. /ride на игрока в 1.20.1 запрещён)
                 if (e.player != null) {
                     run(server, "execute as @e[type=minecraft:item_display,tag=" + e.kidTag() + "] at " + e.player + " run tp @s ~ ~ ~");
                 }
@@ -155,10 +170,11 @@ public class PatrickMod {
         }
 
         if (++ticks % 40 == 0) {
+            // Убрали фильтр type=minecraft:rabbit, чтобы очистка работала и для модовых кроликов
             String old = "tag=patrick_frozen,tag=!patrick_s" + session;
-            run(server, "effect clear @e[type=minecraft:rabbit," + old + "] minecraft:invisibility");
-            run(server, "execute as @e[type=minecraft:rabbit," + old + "] run data merge entity @s {NoAI:0b,Silent:0b}");
-            run(server, "tag @e[type=minecraft:rabbit," + old + "] remove patrick_frozen");
+            run(server, "effect clear @e[" + old + "] minecraft:invisibility");
+            run(server, "execute as @e[" + old + "] run data merge entity @s {NoAI:0b,Silent:0b}");
+            run(server, "tag @e[" + old + "] remove patrick_frozen");
             run(server, "kill @e[type=minecraft:item_display,tag=patrick,tag=!patrick_s" + session + "]");
         }
     }
@@ -172,7 +188,6 @@ public class PatrickMod {
         run(server, "tag " + rabbit + " add patrick_frozen");
         run(server, "tag " + rabbit + " add " + s);
 
-        // Опустили Патрика на -0.35F, чтобы компенсировать высоту посадки на кролика
         run(server, "execute at " + rabbit + " run summon minecraft:item_display ~ ~ ~ "
                 + display(new String[]{"patrick", s, e.patrickTag()}, PATRICK_CMD_BASE, PATRICK_SIZE, 0.45F, -0.35F));
         run(server, "ride @e[type=minecraft:item_display,tag=" + e.patrickTag() + ",limit=1] mount " + rabbit);
